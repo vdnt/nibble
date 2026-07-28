@@ -1,0 +1,9 @@
+<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+  <!-- Nibble — Twin Rings app icon. Outer gauge = pods, inner gauge = case.
+       Below ~32px drop the inner ring (see tools/makeicon.swift). -->
+  <rect width="120" height="120" rx="27" fill="#171B21"/>
+  <circle cx="60" cy="60" r="34" fill="none" stroke="#3A4048" stroke-width="10"/>
+  <circle cx="60" cy="60" r="18" fill="none" stroke="#3A4048" stroke-width="10"/>
+  <path d="M92.8 51.2 A34 34 0 1 1 68.8 27.2" fill="none" stroke="#F0EFE9" stroke-width="10" stroke-linecap="round"/>
+  <path d="M60 78 A18 18 0 0 1 44.4 51" fill="none" stroke="#86D94C" stroke-width="10" stroke-linecap="round"/>
+</svg>
