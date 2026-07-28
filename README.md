@@ -12,7 +12,8 @@ desktop widget and a menubar item.
   per-component rows (Left / Right / Case) or a level bar for single-battery
   devices.
 - The `⋯` menu in the panel has: Show Widget (toggles the floating widget,
-  persisted), Refresh, Open at Startup, Quit.
+  persisted), Widget Transparency (None / Translucent / Full, persisted),
+  Refresh, Open at Startup, Quit.
 
 ## Floating widget
 
@@ -24,7 +25,11 @@ desktop widget and a menubar item.
   in the middle and the percentage below. Hover for the device name.
 - Drag anywhere on the widget to move it; the position is remembered.
   Defaults to the top-right corner under the menubar.
-- Right-click for: last-updated time, Refresh Now, Open at Startup, Quit.
+- Right-click for: last-updated time, Refresh Now, Transparency, Open at
+  Startup, Quit.
+- Transparency levels: None (solid background), Translucent (frosted blur,
+  the default), Full (invisible background — only the rings and labels show;
+  drag by the rings to move it).
 
 Both surfaces share one poller: `system_profiler SPBluetoothDataType -json`
 every 30 seconds on a background queue (the tool takes a second or two),

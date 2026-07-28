@@ -95,6 +95,11 @@ struct MenuPanelView: View {
             Spacer()
             Menu {
                 Toggle("Show Widget", isOn: $widget.isShown)
+                Picker("Widget Transparency", selection: $widget.background) {
+                    ForEach(WidgetBackgroundStyle.allCases, id: \.self) { style in
+                        Text(style.label).tag(style)
+                    }
+                }
                 Button("Refresh") { model.refresh() }
                 Toggle("Open at Startup", isOn: LaunchAtLogin.binding)
                 Divider()

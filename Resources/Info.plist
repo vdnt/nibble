@@ -24,5 +24,7 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Vaidotas</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Nibble reads battery levels of your connected Bluetooth devices.</string>
 </dict>
 </plist>

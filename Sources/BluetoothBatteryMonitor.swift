@@ -29,6 +29,7 @@ struct BluetoothDevice {
 
 final class BluetoothBatteryMonitor {
     private let queue = DispatchQueue(label: "net.vaidotas.nibble.poll", qos: .utility)
+    private let gattReader = GATTBatteryReader()
     private var isPolling = false
 
     func refresh(completion: @escaping ([BluetoothDevice]) -> Void) {
@@ -43,6 +44,38 @@ final class BluetoothBatteryMonitor {
     }
 
     private func poll() -> [BluetoothDevice] {
+        // GATT read runs concurrently with system_profiler (which takes a
+        // second or two); the reader times itself out, so the wait is bounded.
+        let group = DispatchGroup()
+        var gattLevels: [String: Int] = [:]
+        group.enter()
+        gattReader.read { levels in
+            gattLevels = levels
+            group.leave()
+        }
+
+        let devices = Self.parse(runSystemProfiler())
+        _ = group.wait(timeout: .now() + 8)
+        return Self.merge(devices, gattLevels: gattLevels)
+    }
+
+    /// system_profiler only reports battery for Apple devices; fill in
+    /// levels for third-party BLE devices from the GATT battery service.
+    static func merge(_ devices: [BluetoothDevice], gattLevels: [String: Int]) -> [BluetoothDevice] {
+        let merged = devices.map { device -> BluetoothDevice in
+            guard device.batteries.isEmpty, let percent = gattLevels[device.name] else {
+                return device
+            }
+            return BluetoothDevice(
+                name: device.name,
+                minorType: device.minorType,
+                batteries: [BatteryReading(label: "", percent: percent)]
+            )
+        }
+        return sorted(merged)
+    }
+
+    private func runSystemProfiler() -> Data {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
         process.arguments = ["SPBluetoothDataType", "-json"]
@@ -54,12 +87,11 @@ final class BluetoothBatteryMonitor {
         do {
             try process.run()
         } catch {
-            return []
+            return Data()
         }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-
-        return Self.parse(data)
+        return data
     }
 
     static func parse(_ data: Data) -> [BluetoothDevice] {
@@ -97,8 +129,12 @@ final class BluetoothBatteryMonitor {
                 ))
             }
         }
-        // Stable order: devices with battery info first, then alphabetical.
-        return devices.sorted {
+        return sorted(devices)
+    }
+
+    /// Stable order: devices with battery info first, then alphabetical.
+    private static func sorted(_ devices: [BluetoothDevice]) -> [BluetoothDevice] {
+        devices.sorted {
             if ($0.batteries.isEmpty) != ($1.batteries.isEmpty) {
                 return $1.batteries.isEmpty
             }

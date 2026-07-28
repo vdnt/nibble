@@ -2,15 +2,31 @@ import AppKit
 import SwiftUI
 import Combine
 
+enum WidgetBackgroundStyle: String, CaseIterable {
+    case opaque, translucent, transparent
+
+    /// Menu label, phrased as a transparency level.
+    var label: String {
+        switch self {
+        case .opaque: return "None"
+        case .translucent: return "Translucent"
+        case .transparent: return "Full"
+        }
+    }
+}
+
 final class FloatingPanelController: NSObject, NSWindowDelegate, ObservableObject {
     private let panel: NSPanel
     private let model: BatteryViewModel
-    private let hosting: NSHostingView<WidgetView>
+    private var hosting: NSHostingView<WidgetView>!
+    private var effectView: NSVisualEffectView!
+    private var solidView: NSView!
     private var cancellables = Set<AnyCancellable>()
 
     private static let cornerRadius: CGFloat = 18
     private static let frameKey = "NibbleWidgetFrame"
     private static let shownKey = "NibbleWidgetShown"
+    private static let backgroundKey = "NibbleWidgetBackground"
 
     /// Widget visibility — toggled from the menubar popover, persisted.
     @Published var isShown: Bool = true {
@@ -24,9 +40,16 @@ final class FloatingPanelController: NSObject, NSWindowDelegate, ObservableObjec
         }
     }
 
+    /// Widget background transparency — set from the menus, persisted.
+    @Published var background: WidgetBackgroundStyle = .translucent {
+        didSet {
+            UserDefaults.standard.set(background.rawValue, forKey: Self.backgroundKey)
+            applyBackground()
+        }
+    }
+
     init(model: BatteryViewModel) {
         self.model = model
-        hosting = NSHostingView(rootView: WidgetView(model: model))
 
         panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 160, height: 80),
@@ -36,17 +59,22 @@ final class FloatingPanelController: NSObject, NSWindowDelegate, ObservableObjec
         )
         super.init()
 
+        hosting = NSHostingView(rootView: WidgetView(model: model, widget: self))
         configurePanel()
         installContent()
         restorePosition()
         panel.delegate = self
 
-        // Property observers don't fire during init — apply visibility manually.
+        // Property observers don't fire during init — apply visibility and
+        // background manually.
         let shown = UserDefaults.standard.object(forKey: Self.shownKey) as? Bool ?? true
         isShown = shown
         if shown {
             panel.orderFrontRegardless()
         }
+        background = UserDefaults.standard.string(forKey: Self.backgroundKey)
+            .flatMap(WidgetBackgroundStyle.init) ?? .translucent
+        applyBackground()
 
         // Re-fit the window whenever the set of devices (and thus rings) changes.
         model.$devices
@@ -72,6 +100,13 @@ final class FloatingPanelController: NSObject, NSWindowDelegate, ObservableObjec
     private func installContent() {
         let container = NSView()
 
+        // Solid backdrop for the "no transparency" style.
+        let solid = SolidBackgroundView()
+        solid.wantsLayer = true
+        solid.layer?.cornerRadius = Self.cornerRadius
+        solid.layer?.cornerCurve = .continuous
+        solidView = solid
+
         // Background blur as a sibling behind the content, with reduced
         // alpha — this fades only the backdrop, not the rings and labels.
         let effect = NSVisualEffectView()
@@ -80,22 +115,39 @@ final class FloatingPanelController: NSObject, NSWindowDelegate, ObservableObjec
         effect.state = .active
         effect.maskImage = Self.roundedMask(radius: Self.cornerRadius)
         effect.alphaValue = 0.55
+        effectView = effect
 
-        effect.translatesAutoresizingMaskIntoConstraints = false
         hosting.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(effect)
+        for background in [solid, effect] {
+            background.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(background)
+        }
         container.addSubview(hosting)
-        NSLayoutConstraint.activate([
-            effect.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            effect.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            effect.topAnchor.constraint(equalTo: container.topAnchor),
-            effect.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            hosting.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            hosting.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            hosting.topAnchor.constraint(equalTo: container.topAnchor),
-            hosting.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ])
+        NSLayoutConstraint.activate([solid, effect, hosting].flatMap { view in
+            [
+                view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                view.topAnchor.constraint(equalTo: container.topAnchor),
+                view.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            ]
+        })
         panel.contentView = container
+    }
+
+    private func applyBackground() {
+        solidView.isHidden = background != .opaque
+        effectView.isHidden = background != .translucent
+        // A shadow around a fully transparent panel would outline each ring.
+        panel.hasShadow = background != .transparent
+        panel.invalidateShadow()
+    }
+
+    /// Layer-backed solid fill that tracks the system appearance.
+    private final class SolidBackgroundView: NSView {
+        override var wantsUpdateLayer: Bool { true }
+        override func updateLayer() {
+            layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        }
     }
 
     /// Stretchable rounded-rect mask so the blur itself has rounded corners.
